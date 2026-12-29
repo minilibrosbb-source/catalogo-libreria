@@ -26,6 +26,8 @@ def load_data():
     df = pd.read_csv("Catalogo_Estructurado.csv")
     df.columns = df.columns.str.strip()
 
+    df = df.loc[:, ~df.columns.duplicated()]
+
     mapa = {}
     for col in df.columns:
         c = col.lower().replace("_", "").replace("-", "").replace(" ", "")
@@ -51,7 +53,15 @@ def load_data():
             mapa[col] = "Enfoque_Especifico"
         elif "etiqueta" in c or "tag" in c:
             mapa[col] = "Etiquetas"
-    df = df.rename(columns=mapa)
+    # Cada nombre estándar se asigna a UNA sola columna.
+    # Si una columna ya se llama exactamente así, tiene prioridad.
+    usados = set(df.columns) & set(mapa.values())
+    renombrar = {}
+    for col, destino in mapa.items():
+        if destino not in usados:
+            renombrar[col] = destino
+            usados.add(destino)
+    df = df.rename(columns=renombrar)
 
     for c in ["ID_Libro", "Categoria_Principal", "Tipo_Documento", "Titulo", "Autor-a",
               "Año", "Link_Previsualizacion", "Link_Descarga", "Enfoque_Especifico",
