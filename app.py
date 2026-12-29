@@ -30,9 +30,29 @@ def origen_csv():
         return "Catalogo_Estructurado.csv"
 
 
+def leer_csv():
+    """Intenta la hoja publicada; si falla, avisa y usa el CSV del repositorio."""
+    origen = origen_csv().strip()
+    if origen.startswith("http"):
+        try:
+            df = pd.read_csv(origen)
+            if str(df.columns[0]).lstrip().startswith("<"):
+                raise ValueError("el enlace devuelve una página web, no un CSV")
+            return df
+        except Exception as e:
+            st.warning("No pude leer la hoja de Sheets; uso el archivo del repositorio. "
+                       f"Revisa que CSV_URL termine en output=csv. Detalle: {type(e).__name__}")
+    try:
+        return pd.read_csv("Catalogo_Estructurado.csv")
+    except Exception as e:
+        st.error("El archivo Catalogo_Estructurado.csv del repositorio no se puede leer. "
+                 f"Detalle: {e}")
+        st.stop()
+
+
 @st.cache_data(ttl=300)  # vuelve a leer la hoja cada 5 minutos
 def load_data():
-    df = pd.read_csv(origen_csv())
+    df = leer_csv()
     df.columns = df.columns.str.strip()
 
     df = df.loc[:, ~df.columns.duplicated()]
