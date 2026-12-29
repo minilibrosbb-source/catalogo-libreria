@@ -1,4 +1,5 @@
 import re
+import textwrap
 import unicodedata
 
 import pandas as pd
@@ -33,8 +34,10 @@ def load_data():
         c = col.lower().replace("_", "").replace("-", "").replace(" ", "")
         if (c.startswith("id") and not c.startswith("idioma")) or "codigo" in c or "código" in c:
             mapa[col] = "ID_Libro"
-        elif "sinopsis" in c or "reseña" in c:
+        elif "sinopsis" in c:
             mapa[col] = "Sinopsis"
+        elif "opinion" in c or "opinión" in c or "reseña" in c or "curatorial" in c:
+            mapa[col] = "Opinion"
         elif "categoria" in c or "categoría" in c or "tematica" in c or "temática" in c:
             mapa[col] = "Categoria_Principal"
         elif "tipo" in c or "documento" in c:
@@ -65,7 +68,7 @@ def load_data():
 
     for c in ["ID_Libro", "Categoria_Principal", "Tipo_Documento", "Titulo", "Autor-a",
               "Año", "Link_Previsualizacion", "Link_Descarga", "Enfoque_Especifico",
-              "Etiquetas", "Sinopsis"]:
+              "Etiquetas", "Sinopsis", "Opinion"]:
         if c not in df.columns:
             df[c] = "-"
 
@@ -120,7 +123,7 @@ def pagina_busqueda():
 
     st.title("📖 Catálogo Digital de Archivo y Lectura")
     st.caption("Explora, previsualiza en línea y solicita acceso a títulos en formato digital.")
-    q = st.text_input("🔎 Buscar por título, autor o palabra clave:",
+    q = st.text_input("🔎 Buscar por palabras clave (título, autor, tema):",
                       placeholder="Ej. Bresson, Urbanismo, Foucault...", key="f_texto")
 
     res = df
@@ -130,11 +133,16 @@ def pagina_busqueda():
         res = res[res["Tipo_Documento"].astype(str) == tipo]
     if rango:
         res = res[res["Año_Clean"].isna() | res["Año_Clean"].between(*rango)]
-    if q.strip():
-        aguja = normalizar(q.strip())
-        campos = ["Titulo", "Autor-a", "Enfoque_Especifico", "Etiquetas"]
-        res = res[res[campos].astype(str).apply(
-            lambda fila: aguja in normalizar(" | ".join(fila)), axis=1).astype(bool)]
+    palabras = normalizar(q).split()
+    if palabras:
+        campos = ["ID_Libro", "Titulo", "Autor-a", "Categoria_Principal",
+                  "Enfoque_Especifico", "Etiquetas", "Sinopsis", "Opinion"]
+
+        def coincide(fila):
+            texto = normalizar(" ".join(str(v) for v in fila if tiene_valor(v)))
+            return all(p in texto for p in palabras)  # todas, en cualquier orden
+
+        res = res[res[campos].apply(coincide, axis=1).astype(bool)]
 
     st.metric("Libros encontrados", len(res))
     if res.empty:
@@ -146,6 +154,11 @@ def pagina_busqueda():
             st.caption(f"`{row['ID_Libro']}` {row['Categoria_Principal']} ({row['Tipo_Documento']})")
             st.subheader(str(row["Titulo"]))
             st.write(f"**Autor(a):** {row['Autor-a']} | **Año:** {row['Año']}")
+            if tiene_valor(row["Sinopsis"]):
+                st.write(textwrap.shorten(str(row["Sinopsis"]), width=280, placeholder="…"))
+            if tiene_valor(row["Opinion"]):
+                corta = textwrap.shorten(str(row["Opinion"]), width=200, placeholder="…")
+                st.info(corta, icon="💬")
             if tiene_valor(row["Etiquetas"]):
                 st.caption(f"🏷️ {row['Etiquetas']}")
             if tiene_valor(row["Link_Previsualizacion"]):
@@ -173,6 +186,8 @@ def pagina_lectura():
     st.write(f"**Autor(a):** {row['Autor-a']} | **Año:** {row['Año']} | `{row['ID_Libro']}`")
     if tiene_valor(row["Sinopsis"]):
         st.write(str(row["Sinopsis"]))
+    if tiene_valor(row["Opinion"]):
+        st.info(str(row["Opinion"]), icon="💬")
 
     if not tiene_valor(row["Link_Previsualizacion"]):
         st.info("Este título no tiene vista previa.")
