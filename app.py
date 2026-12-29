@@ -22,9 +22,17 @@ def normalizar(texto):
     return "".join(c for c in t if not unicodedata.combining(c))
 
 
-@st.cache_data
+def origen_csv():
+    """Hoja publicada de Google Sheets si está configurada; si no, el CSV del repositorio."""
+    try:
+        return st.secrets["CSV_URL"]
+    except Exception:
+        return "Catalogo_Estructurado.csv"
+
+
+@st.cache_data(ttl=300)  # vuelve a leer la hoja cada 5 minutos
 def load_data():
-    df = pd.read_csv("Catalogo_Estructurado.csv")
+    df = pd.read_csv(origen_csv())
     df.columns = df.columns.str.strip()
 
     df = df.loc[:, ~df.columns.duplicated()]
